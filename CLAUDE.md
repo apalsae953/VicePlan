@@ -217,6 +217,8 @@ projects/{projectId}/taskThumbs/{id} miniatura (≤ 80 KB) de cada imagen de tar
 projects/{projectId}/branding/logo   imagen del proyecto (cuadrada); `projects/{id}.logo` = versión
 avatars/{uid}                        foto de perfil subida (cuadrada, ≤ 150 KB); `users/{uid}.avatar` = versión
 notificationSettings/{uid}           preferencias de avisos por email (assigned, comments, projects, newTasks)
+projects/{projectId}/messages/{id}   chat: authorId, body (≤ 4000), createdAt (= request.time), editedAt
+                                     (el autor edita body; borra el autor o el propietario)
 projects/{projectId}/activity/{id}   actorId, type, taskId, data{}, createdAt (inmutable)
 projects/{projectId}/joins/{uid}     code, createdAt (prueba del código al unirse)
 projects/{projectId}/gddNodes/{id}   title, content (Markdown), parentId, position, timestamps
@@ -348,9 +350,17 @@ projects/{projectId}/gddAssets/{id}  nodeId, name, mimeType, width, height, size
 
 ## Mi panel, tareas y actividad
 
-- `/` = **Mi panel**: mis tareas de todos los proyectos (vencidas, vencen esta
-  semana, en curso, por hacer), invitaciones, proyectos y actividad reciente.
-  Un listener de tareas por proyecto (`assigneeId == uid`) y otro de actividad.
+- `/` = **Mi panel** (`components/dashboard/`): contadores que filtran
+  (abiertas, vencidas, esta semana, cerradas en 7 días), "Lo siguiente" (la
+  tarea a atacar y por qué, `pickNextTask`), "Tu semana" (7 días con puntos de
+  categoría; un día filtra), mis tareas por grupos con acciones rápidas
+  (Empezar, Hecha con Deshacer, Reabrir → `setDashboardTaskStatus`, que también
+  registra actividad), tarjetas de proyecto (progreso de mis tareas, accesos a
+  Tablero/Diseño/Chat con punto de no leídos) e invitaciones. La actividad
+  (`collapseActivity`) junta los cambios repetidos de una tarea en < 30 min,
+  agrupa por día, enseña 6 líneas y tiene "Todo / Del equipo". Lógica pura en
+  `dashboard-model.ts`. Un listener de tareas por proyecto (`assigneeId == uid`)
+  y otro de actividad (25 por proyecto).
   Los enlaces van a `/projects/{id}/board?tarea=<id>`, que abre esa tarea.
 - **Panel de tarea:** propiedades (+ inicio, fecha límite, etiquetas), subtareas
   (checklist), "Bloqueada por" (dependencias), tiempo y pestañas Comentarios /
@@ -365,6 +375,23 @@ projects/{projectId}/gddAssets/{id}  nodeId, name, mimeType, width, height, size
   "Bloqueada" si una dependencia sigue abierta, responsable. Clic derecho =
   menú contextual (estado, prioridad, responsable, hito, fecha, horas,
   duplicar, copiar id, eliminar).
+
+## Chat del proyecto
+
+- Vista `/projects/{id}/chat` (`components/chat/chat-view.tsx`), un canal por
+  proyecto para todo el equipo. Datos en `lib/firestore/messages.ts`: listener de
+  los últimos `MESSAGES_PAGE` (100) mensajes, "Cargar mensajes anteriores" amplía
+  el límite. Escritura optimista (`serverTimestamps: "estimate"`).
+- Agrupa mensajes seguidos de la misma persona (< 5 min), separadores de día,
+  Enter envía / Mayús+Enter salto de línea, editar (solo el autor) y borrar (autor
+  o propietario). El texto se pinta como texto (sin HTML): URLs y `CLAVE-12`
+  pasan a enlaces; el id abre la tarea (`openTask`).
+- **No leídos:** `useChatUnread` (un listener del último mensaje) frente a
+  `chat-read-state.ts` (localStorage `viceplan:chat-read:<id>`, por navegador);
+  punto `bg-primary` en "Chat" de la barra lateral. Sin avisos por email.
+- Exportar mis datos incluye `chatMessages`; borrar la cuenta borra mis mensajes
+  (consulta de grupo `messages.authorId`, índice en `firestore.indexes.json`);
+  eliminar el proyecto borra su chat.
 
 ## Tablero, filtros y paleta
 

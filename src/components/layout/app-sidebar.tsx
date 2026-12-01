@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookText, ChartColumn, Milestone, SquareKanban } from "lucide-react";
+import { BookText, ChartColumn, MessagesSquare, Milestone, SquareKanban } from "lucide-react";
 
+import { useChatUnread } from "@/components/chat/use-chat-unread";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   Sidebar,
@@ -27,11 +28,13 @@ const NAV_ITEMS = [
   { segment: "gdd", label: "Documento de diseño", icon: BookText },
   { segment: "milestones", label: "Hitos", icon: Milestone },
   { segment: "metrics", label: "Métricas", icon: ChartColumn },
+  { segment: "chat", label: "Chat", icon: MessagesSquare },
 ] as const;
 
 export function AppSidebar() {
   const projectId = useWorkspaceStore((s) => s.project.id);
   const pathname = usePathname();
+  const chatUnread = useChatUnread(projectId);
 
   return (
     <Sidebar collapsible="icon">
@@ -45,12 +48,23 @@ export function AppSidebar() {
             <SidebarMenu>
               {NAV_ITEMS.map(({ segment, label, icon: Icon }) => {
                 const href = `/projects/${projectId}/${segment}`;
+                const active = pathname.startsWith(href);
+                const unread = segment === "chat" && chatUnread && !active;
                 return (
                   <SidebarMenuItem key={segment}>
-                    <SidebarMenuButton asChild isActive={pathname.startsWith(href)} tooltip={label}>
-                      <Link href={href}>
+                    <SidebarMenuButton asChild isActive={active} tooltip={unread ? `${label} · mensajes nuevos` : label}>
+                      <Link href={href} className="relative">
                         <Icon />
                         <span>{label}</span>
+                        {unread && (
+                          <>
+                            <span
+                              className="ml-auto size-1.5 shrink-0 rounded-full bg-primary group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
+                              aria-hidden
+                            />
+                            <span className="sr-only">(mensajes nuevos)</span>
+                          </>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

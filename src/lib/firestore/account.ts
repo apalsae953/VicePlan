@@ -17,6 +17,7 @@ import type { User } from "firebase/auth";
 
 import { getFirebase } from "@/lib/firebase";
 import { declineInvitation, normalizeEmail, removeMember } from "./members";
+import { messagesCollection } from "./messages";
 import {
   activityCollection,
   avatarDoc,
@@ -72,6 +73,10 @@ function myComments(db: Firestore, uid: string) {
   return getDocs(query(collectionGroup(db, "comments"), where("authorId", "==", uid)));
 }
 
+function myMessages(db: Firestore, uid: string) {
+  return getDocs(query(collectionGroup(db, "messages"), where("authorId", "==", uid)));
+}
+
 // ─── Descargar mis datos ─────────────────────────────────────────────────────
 
 /**
@@ -81,10 +86,11 @@ function myComments(db: Firestore, uid: string) {
  */
 export async function exportMyData(user: User) {
   const { db } = getFirebase();
-  const [profile, projects, comments] = await Promise.all([
+  const [profile, projects, comments, messages] = await Promise.all([
     readUserProfile(user.uid),
     myProjects(db, user.uid),
     myComments(db, user.uid).catch(() => null),
+    myMessages(db, user.uid).catch(() => null),
   ]);
 
   const projectData = await Promise.all(
@@ -133,6 +139,9 @@ export async function exportMyData(user: User) {
           })),
         )
       : "No se pudieron leer los comentarios.",
+    chatMessages: messages
+      ? plain(messages.docs.map((message) => ({ path: message.ref.path, ...message.data() })))
+      : "No se pudieron leer los mensajes del chat.",
   };
 }
 
@@ -153,7 +162,7 @@ export function transferOwnership(projectId: string, newOwnerId: string) {
 export async function deleteProjectCompletely(projectId: string, inviteCode: string | null) {
   const { db } = getFirebase();
   const tasks = await getDocs(tasksCollection(db, projectId));
-  const [comments, milestones, gdd, assets, taskImages, taskThumbs, activity, joins] = await Promise.all([
+  const [comments, milestones, gdd, assets, taskImages, taskThumbs, activity, joins, messages] = await Promise.all([
     Promise.all(tasks.docs.map((task) => getDocs(commentsCollection(db, projectId, task.id)))),
     getDocs(milestonesCollection(db, projectId)),
     getDocs(gddCollection(db, projectId)),
@@ -162,11 +171,12 @@ export async function deleteProjectCompletely(projectId: string, inviteCode: str
     getDocs(taskThumbsCollection(db, projectId)),
     getDocs(activityCollection(db, projectId)),
     getDocs(joinsCollection(db, projectId)),
+    getDocs(messagesCollection(db, projectId)),
   ]);
 
   await deleteInBatches(db, [
     ...comments.flatMap((snapshot) => snapshot.docs.map((comment) => comment.ref)),
-    ...[tasks, milestones, gdd, assets, taskImages, taskThumbs, activity, joins].flatMap((snapshot) =>
+    ...[tasks, milestones, gdd, assets, taskImages, taskThumbs, activity, joins, messages].flatMap((snapshot) =>
       snapshot.docs.map((item) => item.ref),
     ),
     projectLogoDoc(db, projectId),
@@ -182,7 +192,7 @@ export type OwnedProjectPlan = Record<string, { action: "transfer"; to: string }
 
 /**
  * Borra los datos personales del usuario antes de eliminar su cuenta:
- * - sus comentarios en cualquier proyecto;
+ * - sus comentarios y sus mensajes del chat en cualquier proyecto;
  * - sus proyectos propios sin más miembros (enteros) y, en los compartidos,
  *   lo que haya elegido (transferir o eliminar);
  * - su pertenencia al resto (sale y sus tareas quedan sin responsable);
@@ -193,12 +203,12 @@ export type OwnedProjectPlan = Record<string, { action: "transfer"; to: string }
 export async function deleteMyData(user: User, plan: OwnedProjectPlan, onProgress?: (step: string) => void) {
   const { db } = getFirebase();
 
-  onProgress?.("Borrando tus comentarios…");
-  const comments = await myComments(db, user.uid);
-  await deleteInBatches(
-    db,
-    comments.docs.map((comment) => comment.ref),
-  );
+  onProgress?.("Borrando tus comentarios y mensajes…");
+  const [comments, messages] = await Promise.all([myComments(db, user.uid), myMessages(db, user.uid)]);
+  await deleteInBatches(db, [
+    ...comments.docs.map((comment) => comment.ref),
+    ...messages.docs.map((message) => message.ref),
+  ]);
 
   onProgress?.("Revisando tus proyectos…");
   const projects = await myProjects(db, user.uid);

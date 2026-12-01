@@ -2,8 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { subscribeProjectActivity } from "@/lib/firestore/activity";
+import { toast } from "sonner";
+
+import type { TaskStatus } from "@/lib/domain";
+import { logActivity, subscribeProjectActivity } from "@/lib/firestore/activity";
 import { subscribeAssignedTasks } from "@/lib/firestore/dashboard";
+import { firestoreErrorMessage } from "@/lib/firestore/errors";
+import { updateTask } from "@/lib/firestore/tasks";
 import type { ActivityEvent, BoardTask, ProjectSummary } from "@/lib/types";
 
 export type DashboardTask = BoardTask & { projectId: string };
@@ -33,7 +38,7 @@ export function useMyDashboard(uid: string, projects: ProjectSummary[]) {
       ),
       subscribeProjectActivity(
         projectId,
-        12,
+        25,
         (events) =>
           setEventsByProject((current) => ({
             ...current,
@@ -53,9 +58,29 @@ export function useMyDashboard(uid: string, projects: ProjectSummary[]) {
       ids
         .flatMap((id) => eventsByProject[id] ?? [])
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 20),
+        .slice(0, 40),
     [eventsByProject, ids],
   );
 
   return { loaded, tasks, events };
+}
+
+/**
+ * Cambiar el estado de una de mis tareas desde el panel (Empezar / Hecha).
+ * El listener devuelve el cambio al instante (caché local de Firestore).
+ */
+export async function setDashboardTaskStatus(uid: string, task: DashboardTask, status: TaskStatus) {
+  if (task.status === status) return true;
+  try {
+    await updateTask(task.projectId, task.id, { status });
+  } catch (error) {
+    toast.error(firestoreErrorMessage(error, "No se pudo cambiar el estado"));
+    return false;
+  }
+  logActivity(task.projectId, uid, {
+    type: "task.status",
+    taskId: task.id,
+    data: { number: task.number, title: task.title.slice(0, 120), from: task.status, to: status },
+  });
+  return true;
 }

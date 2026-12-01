@@ -21,12 +21,15 @@ export function ActivityItem({
   projectKey,
   showTask = true,
   onOpenTask,
+  context,
 }: {
   event: ActivityEvent;
   members: Record<string, MemberProfile>;
   projectKey: string;
   showTask?: boolean;
   onOpenTask?: (taskId: string) => void;
+  /** Texto extra tras la hora (p. ej. el proyecto en "Mi panel"). */
+  context?: ReactNode;
 }) {
   const actor = members[event.actorId];
   const name = <span className="text-foreground">{actor ? memberDisplayName(actor) : "Alguien"}</span>;
@@ -122,6 +125,7 @@ export function ActivityItem({
           {" "}
           · {formatRelative(event.createdAt)}
         </span>
+        {context}
       </p>
     </li>
   );

@@ -9,6 +9,7 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
+  MessagesSquare,
   Milestone,
   Plus,
   Settings2,
@@ -46,6 +47,7 @@ const VIEWS = [
   { segment: "gdd", label: "Documento de diseño", icon: BookText, keywords: ["gdd", "documento", "diseño"] },
   { segment: "milestones", label: "Hitos", icon: Milestone, keywords: ["hitos", "backlog"] },
   { segment: "metrics", label: "Métricas", icon: ChartColumn, keywords: ["estadísticas", "horas", "gráficos"] },
+  { segment: "chat", label: "Chat", icon: MessagesSquare, keywords: ["chat", "mensajes", "hablar", "equipo"] },
 ] as const;
 
 /** Resultados de búsqueda que se pintan como máximo por grupo (la paleta sigue siendo instantánea). */

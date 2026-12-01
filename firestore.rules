@@ -17,6 +17,7 @@ rules_version = '2';
 //   projects/{projectId}/taskThumbs/*         │ (sus miniaturas)
 //   projects/{projectId}/branding/logo        │ (imagen del proyecto)
 //   projects/{projectId}/activity/*           │ (registro inmutable)
+//   projects/{projectId}/messages/*           │ (chat del proyecto)
 //   projects/{projectId}/joins/{uid}          ┘ (prueba del código al unirse)
 //
 // Todo lo que no se permite explícitamente está denegado.
@@ -163,6 +164,11 @@ service cloud.firestore {
     // suyos en cualquier proyecto (para descargar o borrar sus datos).
 
     match /{path=**}/comments/{commentId} {
+      allow read: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+
+    // Igual con los mensajes del chat (`messages where authorId == uid`).
+    match /{path=**}/messages/{messageId} {
       allow read: if signedIn() && resource.data.authorId == request.auth.uid;
     }
 
@@ -476,6 +482,31 @@ service cloud.firestore {
         // Inmutable: solo desaparece al eliminar el proyecto entero.
         allow update: if false;
         allow delete: if isOwner(projectId);
+      }
+
+      // ─── Chat del proyecto ─────────────────────────────────────────────────
+
+      match /messages/{messageId} {
+        function validMessage(d) {
+          return d.keys().hasOnly(['authorId', 'body', 'createdAt', 'editedAt'])
+            && reqString(d.body, 1, 4000)
+            && optTimestamp(d.get('editedAt', null));
+        }
+
+        allow read: if isMember(projectId);
+        allow create: if isMember(projectId)
+          && validMessage(request.resource.data)
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.get('editedAt', null) == null;
+        // Solo su autor edita el texto.
+        allow update: if isMember(projectId)
+          && resource.data.authorId == request.auth.uid
+          && validMessage(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'editedAt']);
+        // Lo borra su autor (aunque ya no sea miembro: borrar sus datos) o el propietario.
+        allow delete: if signedIn()
+          && (resource.data.authorId == request.auth.uid || isOwner(projectId));
       }
 
       // ─── Game Design Document ──────────────────────────────────────────────
