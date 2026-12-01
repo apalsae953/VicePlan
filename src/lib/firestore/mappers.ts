@@ -121,6 +121,16 @@ export function toProjectSummary(snap: Snapshot): ProjectSummary {
   };
 }
 
+/** `{ uid: [idCategoría…] }`; ignora lo que no tenga esa forma. */
+function toMemberRoles(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object") return {};
+  const roles: Record<string, string[]> = {};
+  for (const [uid, ids] of Object.entries(value as Record<string, unknown>)) {
+    if (Array.isArray(ids)) roles[uid] = ids.filter((id): id is string => typeof id === "string").slice(0, 30);
+  }
+  return roles;
+}
+
 export function toWorkspaceProject(snap: Snapshot): WorkspaceProject {
   const d = read(snap);
   const ownerId = text(d.ownerId);
@@ -145,6 +155,7 @@ export function toWorkspaceProject(snap: Snapshot): WorkspaceProject {
     invitedEmails: stringList(d.invitedEmails),
     categories: toCategories(d.categories),
     inviteCode: textOrNull(d.inviteCode),
+    memberRoles: toMemberRoles(d.memberRoles),
     logo: typeof d.logo === "number" ? d.logo : null,
   };
 }

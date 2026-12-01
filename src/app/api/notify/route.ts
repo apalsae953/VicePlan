@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload } from "jose";
 import nodemailer, { type Transporter } from "nodemailer";
 
+import { DEFAULT_CATEGORIES, PRIORITY_META } from "@/lib/constants";
+
 /*
  * Avisos por email (gratis): el navegador llama aquí tras asignar una tarea,
  * comentar, invitar, transferir un proyecto o cambiar la contraseña.
@@ -28,6 +30,7 @@ const GOOGLE_KEYS = createRemoteJWKSet(
 
 type NotifyEvent =
   | { type: "assigned"; projectId: string; taskId: string }
+  | { type: "task-created"; projectId: string; taskId: string }
   | { type: "comment"; projectId: string; taskId: string; commentId: string }
   | { type: "invited"; projectId: string; email: string }
   | { type: "owner"; projectId: string }
@@ -105,7 +108,7 @@ function membersOf(project: Record<string, unknown>) {
   return (project.members ?? {}) as Record<string, Member>;
 }
 
-type SettingKind = "assigned" | "comments" | "projects";
+type SettingKind = "assigned" | "comments" | "projects" | "newTasks";
 
 /** Sin documento de preferencias, se avisa de todo. */
 async function wants(uid: string, kind: SettingKind, token: string) {
@@ -182,6 +185,7 @@ function validEvent(body: unknown): body is NotifyEvent {
   const id = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
   switch (e.type) {
     case "assigned":
+    case "task-created":
       return id(e.projectId) && id(e.taskId);
     case "comment":
       return id(e.projectId) && id(e.taskId) && id(e.commentId);
@@ -262,6 +266,10 @@ async function mailsFor(event: NotifyEvent, uid: string, token: string, claims: 
   const title = escape(String(task.title ?? ""));
   const link = `${origin}/projects/${event.projectId}/board?tarea=${event.taskId}`;
 
+  if (event.type === "task-created") {
+    return newTaskMails({ event, task, project, members, uid, token, actor, projectName, taskId, title, link });
+  }
+
   if (event.type === "assigned") {
     const target = typeof task.assigneeId === "string" ? task.assigneeId : null;
     const email = target ? members[target]?.email : null;
@@ -296,6 +304,84 @@ async function mailsFor(event: NotifyEvent, uid: string, token: string, claims: 
         `<span style="display:block;border-left:3px solid #5e6ad2;padding-left:12px;color:#3d4049;white-space:pre-wrap">${excerpt}</span>`,
       ],
       cta: { label: "Responder", url: link },
+    });
+  }
+  return mails;
+}
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** "2026-12-12" → "12 dic". */
+function shortDate(value: unknown) {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  return match ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]}` : null;
+}
+
+/**
+ * Tarea nueva sin responsable: avisa a quienes tienen su categoría (p. ej.
+ * todos los de Arte) para que alguien se la quede.
+ */
+async function newTaskMails(input: {
+  event: { projectId: string; taskId: string };
+  task: Record<string, unknown>;
+  project: Record<string, unknown>;
+  members: Record<string, Member>;
+  uid: string;
+  token: string;
+  actor: string;
+  projectName: string;
+  taskId: string;
+  title: string;
+  link: string;
+}) {
+  const { event, task, project, members, uid, token, actor, projectName, taskId, title, link } = input;
+  // Solo la tarea que acaba de crear quien avisa, y solo si nadie la tiene aún.
+  if (task.createdBy !== uid || task.assigneeId) return [];
+  const categoryId = String(task.category ?? "");
+  const categories = (Array.isArray(project.categories) && project.categories.length
+    ? project.categories
+    : DEFAULT_CATEGORIES) as { id?: string; name?: string }[];
+  const categoryName = categories.find((c) => c.id === categoryId)?.name ?? "su categoría";
+  const memberIds = Array.isArray(project.memberIds) ? (project.memberIds as string[]) : [];
+  const roles = (project.memberRoles ?? {}) as Record<string, unknown>;
+  const targets = memberIds
+    .filter((id) => id !== uid && members[id]?.email)
+    .filter((id) => Array.isArray(roles[id]) && (roles[id] as unknown[]).includes(categoryId))
+    .slice(0, 25);
+  if (!targets.length) return [];
+
+  // Detalles que ayudan a decidir sin abrir la app.
+  const details: string[] = [];
+  const priority = PRIORITY_META[task.priority as keyof typeof PRIORITY_META]?.label;
+  if (priority) details.push(`Prioridad: <strong>${escape(priority)}</strong>`);
+  if (typeof task.milestoneId === "string") {
+    const milestone = await readDoc(`projects/${event.projectId}/milestones/${task.milestoneId}`, token);
+    if (milestone?.title) details.push(`Hito: <strong>${escape(String(milestone.title))}</strong>`);
+  }
+  const due = shortDate(task.dueDate);
+  if (due) details.push(`Fecha límite: <strong>${due}</strong>`);
+  if (typeof task.estimatedHours === "number") details.push(`Estimación: <strong>${task.estimatedHours} h</strong>`);
+  const description = String(task.description ?? "").trim();
+  const category = escape(categoryName);
+
+  const mails: Mail[] = [];
+  for (const target of targets) {
+    if (!(await wants(target, "newTasks", token))) continue;
+    mails.push({
+      to: members[target].email!,
+      subject: `Tarea nueva de ${categoryName}: «${String(task.title ?? "")}» (${taskId})`,
+      heading: `Hay una tarea de ${category} esperando a alguien`,
+      lines: [
+        `<strong>${actor}</strong> acaba de crear <strong>${title}</strong> (${escape(taskId)}) en ${projectName} y todavía no tiene responsable. Como en este proyecto eres de <strong>${category}</strong>, puede que sea para ti.`,
+        ...(details.length ? [details.join(" · ")] : []),
+        ...(description
+          ? [
+              `<span style="display:block;border-left:3px solid #5e6ad2;padding-left:12px;color:#3d4049;white-space:pre-wrap">${escape(description.slice(0, 400))}${description.length > 400 ? "…" : ""}</span>`,
+            ]
+          : []),
+        "¿Te la quedas? Ábrela y pásala a <strong>En curso</strong>: se te asignará automáticamente.",
+      ],
+      cta: { label: "Ver la tarea", url: link },
     });
   }
   return mails;

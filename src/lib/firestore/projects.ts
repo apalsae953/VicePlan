@@ -80,6 +80,7 @@ export function newProjectFields(user: User) {
     invitedEmails: [] as string[],
     categories: DEFAULT_CATEGORIES,
     inviteCode: null,
+    memberRoles: {},
     logo: null,
     taskCounter: 0,
     createdAt: serverTimestamp(),
@@ -109,6 +110,15 @@ function cleanCategories(categories: ProjectCategory[]) {
 }
 
 /** Guarda la lista completa de categorías (orden incluido). */
+/** Categorías de un miembro (Programación, Arte…): recibe avisos de tareas nuevas de ellas. */
+export function setMemberRoles(projectId: string, uid: string, categoryIds: string[]) {
+  const { db } = getFirebase();
+  return updateDoc(projectDoc(db, projectId), {
+    [`memberRoles.${uid}`]: [...new Set(categoryIds)].slice(0, 30),
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export function updateProjectCategories(projectId: string, categories: ProjectCategory[]) {
   const { db } = getFirebase();
   return updateDoc(projectDoc(db, projectId), { categories: cleanCategories(categories), updatedAt: serverTimestamp() });

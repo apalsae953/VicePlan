@@ -9,6 +9,7 @@ import { getFirebase } from "@/lib/firebase";
 
 export type NotifyEvent =
   | { type: "assigned"; projectId: string; taskId: string }
+  | { type: "task-created"; projectId: string; taskId: string }
   | { type: "comment"; projectId: string; taskId: string; commentId: string }
   | { type: "invited"; projectId: string; email: string }
   | { type: "owner"; projectId: string }

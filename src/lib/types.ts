@@ -61,6 +61,8 @@ export type WorkspaceProject = {
   categories: ProjectCategory[];
   /** Código para unirse sin invitación por email (null = desactivado). */
   inviteCode: string | null;
+  /** Categorías de cada miembro (lo que sabe hacer): uid → ids de categoría. */
+  memberRoles: Record<string, string[]>;
   /** Versión de la imagen del proyecto (`branding/logo`), o null si no tiene. */
   logo: number | null;
 };

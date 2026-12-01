@@ -10,9 +10,16 @@ export type NotificationSettings = {
   comments: boolean;
   /** Proyectos: le transfieren la propiedad. */
   projects: boolean;
+  /** Se crea una tarea sin responsable de una de sus categorías. */
+  newTasks: boolean;
 };
 
-export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = { assigned: true, comments: true, projects: true };
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  assigned: true,
+  comments: true,
+  projects: true,
+  newTasks: true,
+};
 
 export function subscribeNotificationSettings(uid: string, onChange: (settings: NotificationSettings) => void) {
   const { db } = getFirebase();
@@ -24,6 +31,7 @@ export function subscribeNotificationSettings(uid: string, onChange: (settings: 
         assigned: data.assigned !== false,
         comments: data.comments !== false,
         projects: data.projects !== false,
+        newTasks: data.newTasks !== false,
       });
     },
     () => onChange(DEFAULT_NOTIFICATION_SETTINGS),

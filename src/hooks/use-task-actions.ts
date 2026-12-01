@@ -59,6 +59,15 @@ export function useTaskActions() {
       const next: TaskPatch = { ...patch };
       // Reescribir el mismo estado reiniciaría la fecha de cierre.
       if (next.status === previous.status) delete next.status;
+      // Quien empieza una tarea sin responsable se la queda (luego se puede cambiar).
+      if (
+        previous.status === "TODO" &&
+        next.status === "IN_PROGRESS" &&
+        !previous.assigneeId &&
+        !("assigneeId" in patch)
+      ) {
+        next.assigneeId = user.uid;
+      }
       const milestoneId = "milestoneId" in patch ? (patch.milestoneId ?? null) : previous.milestoneId;
       const status = next.status ?? previous.status;
       const changesColumn = milestoneId !== previous.milestoneId || status !== previous.status;
@@ -82,10 +91,10 @@ export function useTaskActions() {
       if (next.status !== undefined) {
         log({ type: "task.status", taskId, data: { ...base, from: previous.status, to: next.status } });
       }
-      if (patch.assigneeId !== undefined && patch.assigneeId !== previous.assigneeId) {
-        log({ type: "task.assigned", taskId, data: { ...base, to: patch.assigneeId } });
+      if (next.assigneeId !== undefined && next.assigneeId !== previous.assigneeId) {
+        log({ type: "task.assigned", taskId, data: { ...base, to: next.assigneeId } });
         // Email a la persona asignada (si no se asigna a sí mismo).
-        if (patch.assigneeId && patch.assigneeId !== user.uid) {
+        if (next.assigneeId && next.assigneeId !== user.uid) {
           notify({ type: "assigned", projectId: get().project.id, taskId });
         }
       }
@@ -96,7 +105,8 @@ export function useTaskActions() {
       return true;
     }
 
-    async function create(draft: TaskDraft) {
+    /** `announce`: avisar por email a los de su categoría (no al duplicar). */
+    async function create(draft: TaskDraft, { announce = true }: { announce?: boolean } = {}) {
       const { project, tasks } = get();
       try {
         const position = topPosition(Object.values(tasks), draft.milestoneId, draft.status);
@@ -105,6 +115,9 @@ export function useTaskActions() {
         log({ type: "task.created", taskId: created.id, data: { number: created.number, title: draft.title.trim().slice(0, 120) } });
         if (draft.assigneeId && draft.assigneeId !== user.uid) {
           notify({ type: "assigned", projectId: project.id, taskId: created.id });
+        } else if (!draft.assigneeId && announce) {
+          // Sin responsable: aviso a quienes tienen su categoría en este proyecto.
+          notify({ type: "task-created", projectId: project.id, taskId: created.id });
         }
         return created;
       } catch (error) {
@@ -127,7 +140,7 @@ export function useTaskActions() {
         status: "TODO",
         loggedHours: 0,
         subtasks: source.subtasks.map((subtask) => ({ ...subtask, id: crypto.randomUUID().slice(0, 8), done: false })),
-      });
+      }, { announce: false });
     }
 
     /** Suma horas registradas, con deshacer. */

@@ -88,6 +88,7 @@ export async function removeMember(projectId: string, uid: string) {
   batch.update(projectDoc(db, projectId), {
     memberIds: arrayRemove(uid),
     [`members.${uid}`]: deleteField(),
+    [`memberRoles.${uid}`]: deleteField(),
     updatedAt: serverTimestamp(),
   });
   const assigned = await getDocs(query(tasksCollection(db, projectId), where("assigneeId", "==", uid)));

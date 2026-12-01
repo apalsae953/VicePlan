@@ -21,6 +21,11 @@ const OPTIONS: { key: keyof NotificationSettings; label: string; hint: string }[
     label: "Comentan en mis tareas",
     hint: "En las tareas de las que eres responsable o que creaste.",
   },
+  {
+    key: "newTasks",
+    label: "Tareas nuevas de mis categorías",
+    hint: "Cuando se crea una tarea sin responsable de lo tuyo (Arte, Programación…). Tus categorías se ponen en Configuración → Miembros.",
+  },
   { key: "projects", label: "Cambios en mis proyectos", hint: "Por ejemplo, si te transfieren la propiedad." },
 ];
 

@@ -202,6 +202,7 @@ inviteCodes/{código}                 projectId, projectName, createdBy, created
 projects/{projectId}                 name, key, description, ownerId, memberIds[],
                                      members{uid: {name, email, photoURL}}, invitedEmails[],
                                      categories[{id, name, color, icon}], inviteCode,
+                                     memberRoles{uid: [idCategoría]} (lo que sabe hacer cada miembro),
                                      taskCounter, createdAt, updatedAt
 projects/{projectId}/milestones/{id} title, description, status, startDate, endDate (YYYY-MM-DD)
 projects/{projectId}/tasks/{id}      number, title, description, status, category, priority,
@@ -215,7 +216,7 @@ projects/{projectId}/taskImages/{id} taskId, name, mimeType, width, height, size
 projects/{projectId}/taskThumbs/{id} miniatura (≤ 80 KB) de cada imagen de tarea (misma id)
 projects/{projectId}/branding/logo   imagen del proyecto (cuadrada); `projects/{id}.logo` = versión
 avatars/{uid}                        foto de perfil subida (cuadrada, ≤ 150 KB); `users/{uid}.avatar` = versión
-notificationSettings/{uid}           preferencias de avisos por email (assigned, comments, projects)
+notificationSettings/{uid}           preferencias de avisos por email (assigned, comments, projects, newTasks)
 projects/{projectId}/activity/{id}   actorId, type, taskId, data{}, createdAt (inmutable)
 projects/{projectId}/joins/{uid}     code, createdAt (prueba del código al unirse)
 projects/{projectId}/gddNodes/{id}   title, content (Markdown), parentId, position, timestamps
@@ -267,6 +268,11 @@ projects/{projectId}/gddAssets/{id}  nodeId, name, mimeType, width, height, size
   regla `joinsWithCode` compara el código con el vigente (getAfter). Renovar o
   desactivar invalida el anterior. Vale también para cuentas de invitado.
 - **Quitar:** el propietario a cualquiera; cada miembro puede salir. La clave del
+  (Al quitar a alguien también se borra su entrada de `memberRoles`.)
+- **Categorías de cada miembro** (Configuración → Miembros, `MemberRoles`): cualquier
+  miembro puede ponerlas. Al crear una tarea **sin responsable**, quienes tienen su
+  categoría reciben el email "Hay una tarea de X esperando a alguien" (`task-created`
+  en `/api/notify`; no al duplicar). Preferencia `newTasks`.
   proyecto y el propietario no cambian.
 - **Invitado:** Firebase Anonymous Auth. Sus proyectos son suyos mientras no
   cierre sesión; "Guardar cuenta" enlaza Google o email al mismo uid
@@ -352,6 +358,9 @@ projects/{projectId}/gddAssets/{id}  nodeId, name, mimeType, width, height, size
 - **Actividad:** `logActivity` (fire-and-forget) en crear, cambiar estado,
   asignar, cambiar de hito, borrar, comentar, registrar horas y unirse. La de
   una tarea se consulta por `taskId` sin orderBy (sin índice compuesto).
+- **Autoasignar:** pasar una tarea **sin responsable** de Por hacer a En curso
+  (arrastrando, desde el panel o el menú) se la asigna a quien la mueve (`update`
+  en `use-task-actions`). Si ya tenía responsable, no se toca.
 - **Tarjeta:** fecha límite (vencida en `warning`), subtareas, etiquetas,
   "Bloqueada" si una dependencia sigue abierta, responsable. Clic derecho =
   menú contextual (estado, prioridad, responsable, hito, fecha, horas,

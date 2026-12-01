@@ -42,6 +42,7 @@ import type { ProjectSettingsTab } from "@/stores/workspace-store";
 import { CategoriesTab } from "./categories-tab";
 import { InviteCodeSection } from "./invite-code-section";
 import { ProjectImageField } from "./project-image-field";
+import { MemberRoles } from "./member-roles";
 import { useWorkspaceStore } from "@/stores/workspace-store-provider";
 import { notify } from "@/lib/notify";
 
@@ -449,6 +450,7 @@ function MembersTab() {
                     {self && <span className="text-muted-foreground"> (tú)</span>}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">{member.email ?? "Cuenta de invitado"}</p>
+                  <MemberRoles uid={member.uid} name={memberDisplayName(member)} />
                 </div>
                 {member.isOwner ? (
                   <span className="rounded-sm border px-1.5 py-px text-[11px] text-muted-foreground">Propietario</span>
