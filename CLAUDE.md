@@ -314,10 +314,31 @@ projects/{projectId}/gddAssets/{id}  nodeId, name, mimeType, width, height, size
   solo almacenamiento técnico/preferencias (ver `/legal/cookies`; si se añade
   analítica o publicidad, hará falta banner y consentimiento).
 - **Cabeceras** (`next.config.ts`): CSP sin nonces (Next lo documenta así para
-  páginas estáticas), `frame-ancestors 'none'`, nosniff, Referrer-Policy,
-  Permissions-Policy, COOP `same-origin-allow-popups` (la ventana de Google la
-  necesita) y HSTS solo en producción. Si se añade un servicio externo, hay que
-  abrirlo en la CSP (`connect-src`, `frame-src`…).
+  páginas estáticas), `frame-ancestors 'none'`, `upgrade-insecure-requests`,
+  nosniff, Referrer-Policy, Permissions-Policy, COOP `same-origin-allow-popups`
+  (la ventana de Google la necesita), CORP `same-origin` y HSTS (2 años,
+  `includeSubDomains; preload`) solo en producción. Si se añade un servicio
+  externo, hay que abrirlo en la CSP (`connect-src`, `frame-src`…).
+  - `'unsafe-inline'` en `script-src` es necesario: el HTML estático lleva en
+    línea `self.__next_f.push(…)`. `experimental.sri` NO lo resuelve (solo firma
+    scripts externos; probado) y los nonces obligan a renderizar en servidor.
+  - **Sin COEP a propósito:** solo sirve para aislamiento entre orígenes y
+    rompería el iframe de Firebase Auth (Google).
+  - Lo que marcan los escáneres y no depende de nosotros (dominio
+    `vercel.app` de Vercel): SPF, DMARC, DKIM, DNSSEC, OCSP stapling,
+    `Server: Vercel`, WAF. Haría falta un dominio propio (de pago).
+- `public/.well-known/security.txt` (contacto de seguridad; **renovar `Expires`
+  antes del 30-11-2027**). Imagen para compartir: `app/og.png/route.tsx`
+  (ruta estática) + `openGraph`/`twitter` en `app/layout.tsx` con
+  `metadataBase`. No poner `openGraph.url` relativo ni archivos
+  `opengraph-image.*`: rompen el build de las rutas `[projectId]`.
+- **Arranque rápido sin sesión** (`lib/session-hint*.ts`): `localStorage
+  viceplan:session` = hubo sesión en este navegador (lo mantiene
+  `AuthProvider`). Un script en línea (`InlineScript`, cliente) en
+  `(app)/layout` manda al login antes de cargar JS si no la hay; otro en la
+  raíz pone `<html data-session>` y el login ya viene en el HTML (oculto solo
+  con `data-session` mientras Firebase arranca). No es seguridad: si falla,
+  hay una redirección de más.
 - **Redirecciones:** `?next=` del login solo acepta rutas de la propia web
   (resuelto con `URL`, rechaza `//` y `/\`).
 

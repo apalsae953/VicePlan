@@ -8,9 +8,13 @@ const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
  * Política de seguridad de contenidos (CSP): el navegador solo ejecuta
  * scripts de esta web y de Google (inicio de sesión), solo se conecta a
  * Firebase y nadie puede incrustar la app en un iframe (clickjacking).
- * `'unsafe-inline'` en scripts lo necesita Next (sus scripts de arranque
- * en línea en páginas estáticas); los datos del usuario nunca se insertan
- * como HTML (react-markdown no interpreta HTML crudo).
+ * `'unsafe-inline'` en scripts lo necesita Next: las páginas estáticas llevan
+ * en línea su arranque y sus datos (`self.__next_f.push(…)`). Quitarlo exige
+ * nonces, que obligan a renderizar cada página en el servidor (sin páginas
+ * estáticas ni Cache Components); `experimental.sri` no basta (solo firma los
+ * scripts externos; probado). El riesgo queda acotado: React escapa todo, no
+ * hay `dangerouslySetInnerHTML` con datos del usuario y react-markdown no
+ * interpreta HTML crudo.
  */
 const emulatorHosts = usingEmulators ? ["http://127.0.0.1:9099", "http://127.0.0.1:8080", "http://localhost:9099"] : [];
 const csp = [
@@ -40,6 +44,7 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [
@@ -53,8 +58,17 @@ const securityHeaders = [
   },
   // La ventana de Google (signInWithPopup) necesita comunicarse con la app.
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-  // Solo tiene efecto servida por HTTPS (en http://localhost el navegador la ignora).
-  ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000" }]),
+  // Ninguna otra web puede cargar nuestros archivos (scripts, imágenes, páginas) desde su página.
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  /*
+   * Sin Cross-Origin-Embedder-Policy a propósito: solo sirve para el
+   * "aislamiento entre orígenes" (SharedArrayBuffer), que la app no usa, y
+   * bloquearía el iframe de Firebase Auth (inicio de sesión con Google).
+   */
+  // HTTPS obligatorio 2 años, también en subdominios. Solo tiene efecto por HTTPS.
+  ...(isDev
+    ? []
+    : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];
 
 const nextConfig: NextConfig = {

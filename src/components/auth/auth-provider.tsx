@@ -7,6 +7,7 @@ import { clearLocalCache, getFirebase, isFirebaseConfigured } from "@/lib/fireba
 import { setOwnPhoto } from "@/lib/firestore/members";
 import { avatarMarker } from "@/lib/firestore/stored-images";
 import { subscribeOwnAvatar, upsertUserProfile } from "@/lib/firestore/users";
+import { setSessionHint } from "@/lib/session-hint";
 
 export type AuthStatus = "loading" | "signed-in" | "signed-out" | "unconfigured";
 
@@ -54,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let profileSavedFor: string | null = null;
     return onIdTokenChanged(auth, (user) => {
       setState((current) => ({ status: user ? "signed-in" : "signed-out", user, version: current.version + 1 }));
+      setSessionHint(Boolean(user));
       // El perfil se guarda una vez por sesión, no en cada renovación horaria del token.
       if (user && user.uid !== profileSavedFor) {
         profileSavedFor = user.uid;

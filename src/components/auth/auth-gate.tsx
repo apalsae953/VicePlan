@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { AppShellSkeleton } from "@/components/layout/app-shell-skeleton";
+import { useSessionHint } from "@/lib/session-hint";
 import { useAuth } from "./auth-provider";
 import { FirebaseSetupNotice } from "./firebase-setup-notice";
 
@@ -14,13 +15,16 @@ import { FirebaseSetupNotice } from "./firebase-setup-notice";
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status } = useAuth();
+  const hint = useSessionHint();
   const router = useRouter();
+  // Sin sesión previa en este navegador no hace falta esperar a Firebase.
+  const signedOut = status === "signed-out" || (status === "loading" && hint === false);
 
   useEffect(() => {
-    if (status !== "signed-out") return;
+    if (!signedOut) return;
     const next = window.location.pathname + window.location.search;
     router.replace(next && next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login");
-  }, [status, router]);
+  }, [signedOut, router]);
 
   if (status === "unconfigured") return <FirebaseSetupNotice />;
   if (status !== "signed-in") return <AppShellSkeleton />;

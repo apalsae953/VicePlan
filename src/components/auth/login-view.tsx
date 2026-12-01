@@ -61,6 +61,8 @@ export function LoginView() {
   const { status } = useAuth();
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
+  // La primera pantalla sale sin animación de entrada (pinta al instante; LCP).
+  const [navigated, setNavigated] = useState(false);
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -72,9 +74,13 @@ export function LoginView() {
   }, [status, router]);
 
   if (status === "unconfigured") return <FirebaseSetupNotice />;
-  // Mientras Firebase restaura la sesión (o ya hay una y vamos a redirigir),
-  // no se enseña el formulario: evita el parpadeo para quien ya entró.
-  if (status !== "signed-out") return <main className="flex-1 bg-background" aria-busy />;
+  // Con sesión, se redirige: no se enseña el formulario.
+  if (status === "signed-in") return <main className="flex-1 bg-background" aria-busy />;
+  // Mientras Firebase arranca, el formulario ya está en el HTML (pinta al
+  // instante); solo se oculta si en este navegador hubo sesión (<html
+  // data-session>, puesto por un script en línea), para no parpadear a quien
+  // va a entrar directo.
+  const waiting = status === "loading";
 
   function run(kind: Exclude<Pending, null>, action: () => Promise<unknown>, onDone?: () => void) {
     setError(null);
@@ -101,10 +107,16 @@ export function LoginView() {
     setError(null);
     setMode(nextMode);
     setStep(next);
+    setNavigated(true);
   }
 
   return (
-    <div className="grid min-h-svh flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+    <div
+      className={cn(
+        "grid min-h-svh flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]",
+        waiting && "[html[data-session='1']_&]:invisible",
+      )}
+    >
       <main className="flex min-w-0 flex-col px-6 py-6 sm:px-10">
         <header className="flex items-center gap-2 text-[13px] font-medium">
           <span className="flex size-6 items-center justify-center rounded-md border bg-card">
@@ -122,6 +134,7 @@ export function LoginView() {
           <div className="w-full max-w-[340px]">
             {step === "choose" && (
               <ChooseStep
+                animate={navigated}
                 pending={pending}
                 error={error}
                 onGoogle={() => signIn("google", signInWithGoogle)}
@@ -176,12 +189,14 @@ export function LoginView() {
 // ─── Pasos ───────────────────────────────────────────────────────────────────
 
 function ChooseStep({
+  animate,
   pending,
   error,
   onGoogle,
   onEmail,
   onGuest,
 }: {
+  animate: boolean;
   pending: Pending;
   error: string | null;
   onGoogle: () => void;
@@ -190,7 +205,7 @@ function ChooseStep({
 }) {
   const busy = pending !== null;
   return (
-    <StepLayout title="Inicia sesión en VicePlan" description="Elige cómo quieres entrar.">
+    <StepLayout animate={animate} title="Inicia sesión en VicePlan" description="Elige cómo quieres entrar.">
       <div className="space-y-2">
         <Button type="button" variant="outline" className="h-9 w-full gap-2.5" onClick={onGoogle} disabled={busy}>
           {pending === "google" ? <Loader2 className="animate-spin" /> : <GoogleIcon />}
@@ -532,18 +547,20 @@ function ResetStep({
 // ─── Piezas ──────────────────────────────────────────────────────────────────
 
 function StepLayout({
+  animate = true,
   title,
   description,
   onBack,
   children,
 }: {
+  animate?: boolean;
   title: string;
   description?: string;
   onBack?: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className="animate-in fade-in-0 duration-200 motion-reduce:animate-none">
+    <div className={cn(animate && "animate-in fade-in-0 duration-200 motion-reduce:animate-none")}>
       {onBack && (
         <Button
           type="button"

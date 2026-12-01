@@ -1,6 +1,8 @@
 import { AuthGate } from "@/components/auth/auth-gate";
 import { ProjectsProvider } from "@/components/auth/projects-provider";
+import { InlineScript } from "@/components/inline-script";
 import { TermsGate } from "@/components/legal/terms-gate";
+import { REDIRECT_IF_NO_SESSION_SCRIPT } from "@/lib/session-hint-scripts";
 
 /**
  * Zona protegida (inicio y proyectos): requiere sesión y expone los
@@ -8,11 +10,15 @@ import { TermsGate } from "@/components/legal/terms-gate";
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <AuthGate>
+    <>
+      {/* Sin sesión previa en este navegador: al login antes de cargar nada. */}
+      <InlineScript code={REDIRECT_IF_NO_SESSION_SCRIPT} />
+      <AuthGate>
       <ProjectsProvider>
         {children}
         <TermsGate />
-      </ProjectsProvider>
-    </AuthGate>
+        </ProjectsProvider>
+      </AuthGate>
+    </>
   );
 }
